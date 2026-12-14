@@ -78,7 +78,9 @@ applied    # => [first]
 ```
 
 Offsets are byte offsets, as Prism reports them, so multibyte source edits
-correctly.
+correctly. If the edits would leave bytes that are not valid in the
+source's encoding (inserting "é" into US-ASCII source, or splitting a
+multibyte character), `apply` raises `Encoding::CompatibilityError`.
 
 ### ERB templates
 

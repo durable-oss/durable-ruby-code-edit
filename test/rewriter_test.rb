@@ -204,6 +204,54 @@ class RewriterTest < Minitest::Test
     assert_equal "Xbc".b, out
   end
 
+  def test_text_the_source_encoding_cannot_hold_is_an_error
+    source = "ab".encode(Encoding::US_ASCII)
+    edits = set(source) { |e| e.replace(0...1, "é") }
+    error = assert_raises(Encoding::CompatibilityError) { Rewriter.apply(source, [edits]) }
+    assert_match(/US-ASCII/, error.message)
+    assert_equal "ab", source
+  end
+
+  def test_ascii_text_in_a_us_ascii_source_is_fine
+    source = "ab".encode(Encoding::US_ASCII)
+    out, = Rewriter.apply(source, [set(source) { |e| e.replace(0...1, "X") }])
+    assert_equal "Xb", out
+    assert_equal Encoding::US_ASCII, out.encoding
+  end
+
+  def test_text_in_another_encoding_that_is_invalid_utf8_is_an_error
+    latin1 = "é".encode(Encoding::ISO_8859_1)
+    edits = set("ab") { |e| e.replace(0...1, latin1) }
+    assert_raises(Encoding::CompatibilityError) { Rewriter.apply("ab", [edits]) }
+  end
+
+  def test_invalid_bytes_in_the_text_are_an_error
+    edits = set("ab") { |e| e.insert_before(1...1, "\xFF".b) }
+    assert_raises(Encoding::CompatibilityError) { Rewriter.apply("ab", [edits]) }
+  end
+
+  def test_an_edit_that_splits_a_multibyte_character_is_an_error
+    edits = set("é") { |e| e.replace(0...1, "x") }
+    assert_raises(Encoding::CompatibilityError) { Rewriter.apply("é", [edits]) }
+  end
+
+  def test_a_source_that_was_already_invalid_is_not_an_error
+    source = "a\xFFb".dup.force_encoding(Encoding::UTF_8)
+    out, = Rewriter.apply(source, [set(source) { |e| e.replace(0...1, "X") }])
+    assert_equal "X\xFFb".b, out.b
+    refute_predicate out, :valid_encoding?
+  end
+
+  def test_a_binary_source_takes_any_bytes
+    out, = Rewriter.apply("ab".b, [set("ab") { |e| e.replace(0...1, "é\xFF".b) }])
+    assert_equal "é\xFFb".b, out
+  end
+
+  def test_document_rewrite_raises_the_encoding_error_too
+    doc = Document.new("a = 1\n".encode(Encoding::US_ASCII))
+    assert_raises(Encoding::CompatibilityError) { doc.rewrite { |e| e.replace(0...1, "ü") } }
+  end
+
   def test_any_object_with_edits_is_a_set
     duck = Struct.new(:edits).new([Edit.new(0, 1, "X")])
     assert_equal ["Xbc", [duck]], Rewriter.apply("abc", [duck])
@@ -211,8 +259,11 @@ class RewriterTest < Minitest::Test
 
   # Random edit sets checked against a slow reference: greedy acceptance in
   # order of each set's first offset, then the source rebuilt left to right.
+  # Offsets are random bytes, so some edits split the two-byte "é"; those
+  # must raise.
   def test_random_sets_match_a_reference
     random = Random.new(42)
+    raised = clean = 0
     400.times do
       source = Array.new(random.rand(0..12)) { %w[a b c é].sample(random: random) }.join
       size = source.bytesize
@@ -228,10 +279,19 @@ class RewriterTest < Minitest::Test
         end
         edits
       end
-      expected = reference_apply(source, sets)
-      out, applied = Rewriter.apply(source, sets)
-      assert_equal expected, [out.b, applied], "source #{source.inspect}, sets #{sets.map(&:edits).inspect}"
+      expected_bytes, expected_applied = reference_apply(source, sets)
+      context = "source #{source.inspect}, sets #{sets.map(&:edits).inspect}"
+      if expected_bytes.dup.force_encoding(Encoding::UTF_8).valid_encoding?
+        out, applied = Rewriter.apply(source, sets)
+        assert_equal [expected_bytes, expected_applied], [out.b, applied], context
+        clean += 1
+      else
+        assert_raises(Encoding::CompatibilityError, context) { Rewriter.apply(source, sets) }
+        raised += 1
+      end
     end
+    assert_operator raised, :>, 20
+    assert_operator clean, :>, 200
   end
 
   private

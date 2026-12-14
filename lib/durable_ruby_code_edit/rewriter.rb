@@ -16,6 +16,9 @@ module DurableRubyCodeEdit
     # @param edit_sets [Array<#edits>] usually {EditSet}s; anything whose
     #   +edits+ returns an Array of {Edit}
     # @return [Array(String, Array)] the new source and the sets applied
+    # @raise [Encoding::CompatibilityError] if the source is valid in its
+    #   encoding and the edits would make it invalid, such as "é" inserted
+    #   into US-ASCII source
     def apply(source, edit_sets)
       accepted = []
       applied = []
@@ -43,9 +46,21 @@ module DurableRubyCodeEdit
       edits.each_with_index.sort_by { |e, i| [-e.start_offset, -e.end_offset, -i] }.each do |edit, _index|
         buffer[edit.start_offset...edit.end_offset] = edit.text.b
       end
-      buffer.force_encoding(source.encoding)
+      result = buffer.force_encoding(source.encoding)
+      check_encoding(source, result)
+      result
     end
 
-    private_class_method :in_order, :splice
+    # Edits are spliced in as bytes, so text that the source's encoding
+    # cannot hold would come out as invalid bytes. A source that was invalid
+    # already is left to the caller.
+    def check_encoding(source, result)
+      return if result.valid_encoding? || !source.valid_encoding?
+
+      raise Encoding::CompatibilityError,
+            "the edits leave bytes that are not valid #{source.encoding} in the source"
+    end
+
+    private_class_method :in_order, :splice, :check_encoding
   end
 end

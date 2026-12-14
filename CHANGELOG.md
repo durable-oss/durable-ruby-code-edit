@@ -22,6 +22,12 @@
   parentheses (`foo a, &b`), the value of an index assignment
   (`r[1] = 2`), and `r.(a)`.
 - `NodeQueries.find_pair` accepts a symbol name.
+- `Rewriter.apply` (and `Document#rewrite`) raises
+  `Encoding::CompatibilityError` when the edits would leave bytes that are
+  not valid in the source's encoding, such as "é" inserted into US-ASCII
+  source or an edit that splits a multibyte character. Before, it returned
+  a string with invalid bytes. A source that was invalid already is left
+  alone.
 - `Document#line` returns an empty string for 0 and negative numbers
   instead of counting from the end.
 
