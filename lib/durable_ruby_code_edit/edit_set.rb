@@ -151,10 +151,37 @@ module DurableRubyCodeEdit
       if last < siblings.size - 1
         remove(siblings[first].location.start_offset...siblings[last + 1].location.start_offset)
       elsif first.positive?
-        remove(siblings[first - 1].location.end_offset...siblings[last].location.end_offset)
+        remove_final_run(siblings[first - 1], siblings[first], siblings[last])
       else
         remove(siblings[first].location.start_offset...trailing_comma_end(siblings[last].location.end_offset))
       end
+    end
+
+    # Removes a run that ends the list, after +previous+. When the run has
+    # lines of its own, they go whole, and only the comma after +previous+
+    # goes with them (none, if the list keeps a trailing comma), so a comment
+    # on the line of +previous+ stays put. Taking everything from +previous+
+    # to the end of the run deleted that comment and moved the run's own
+    # comment onto +previous+'s line.
+    def remove_final_run(previous, run_first, run_last)
+      after_previous = previous.location.end_offset
+      run_end = run_last.location.end_offset
+      lines = own_lines(run_first.location.start_offset, run_end)
+      return remove(after_previous...run_end) unless lines
+
+      remove(lines)
+      comma = trailing_comma_end(after_previous)
+      remove(after_previous...comma) unless trailing_comma_end(run_end) > run_end || comma == after_previous
+    end
+
+    # The lines from +start+ to +finish+, through the last newline, when
+    # nothing but whitespace, a comma, and a comment shares them; nil otherwise.
+    def own_lines(start, finish)
+      line_start = (@source.b.rindex("\n", start - 1) || -1) + 1
+      rest = @source.b.byteslice(finish..)[/\A[^\n]*\n?/]
+      return unless @source.b.byteslice(line_start...start).strip.empty? && rest.match?(/\A[ \t]*,?[ \t]*(#.*)?\n?\z/)
+
+      line_start...(finish + rest.bytesize)
     end
 
     # Where the heredoc bodies +target+ opens end, or 0: only a node opens one.

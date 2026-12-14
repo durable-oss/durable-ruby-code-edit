@@ -334,6 +334,27 @@ class EditSetTest < Minitest::Test
     assert_equal("[\n  b, # bee\n  c, # see\n]\n", doc.rewrite { |e| e.remove_list_element(els, els[0]) })
   end
 
+  def test_remove_list_element_last_leaves_the_comment_before_it
+    source = "[\n  a, # first\n  b, # second\n  c # third\n]\n"
+    doc = Document.new(source)
+    els = doc.ast.statements.body.first.elements
+    assert_equal("[\n  a, # first\n  b # second\n]\n", doc.rewrite { |e| e.remove_list_element(els, els[2]) })
+    assert_equal("[\n  a # first\n]\n", doc.rewrite { |e| e.remove_list_elements(els, els[1..]) })
+  end
+
+  def test_remove_list_element_last_keeps_a_trailing_comma_style
+    source = "[\n  a, # ay\n  b, # bee\n  c, # see\n]\n"
+    doc = Document.new(source)
+    els = doc.ast.statements.body.first.elements
+    assert_equal("[\n  a, # ay\n  b, # bee\n]\n", doc.rewrite { |e| e.remove_list_element(els, els[2]) })
+  end
+
+  def test_remove_list_element_last_sharing_a_line
+    doc = Document.new("[\n  a,\n  b, c\n]\n")
+    els = doc.ast.statements.body.first.elements
+    assert_equal("[\n  a,\n  b\n]\n", doc.rewrite { |e| e.remove_list_element(els, els[2]) })
+  end
+
   def test_remove_list_element_rejects_an_element_from_elsewhere
     doc = Document.new("f(a, b)\ng(c)\n")
     f, g = doc.ast.statements.body

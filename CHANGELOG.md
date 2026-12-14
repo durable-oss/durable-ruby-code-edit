@@ -1,6 +1,19 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `NodeQueries.heredoc_end`: where the heredoc bodies a node opens end.
+
+### Fixed
+- `EditSet#remove_lines` takes the heredoc bodies a statement opens. They
+  sit below the statement, outside its location, and were left behind as
+  code: `foo(<<~EOS)` removed left `body` and `EOS` as method calls.
+- `EditSet#remove_list_element` on the last element of a multi-line list
+  removes its lines and the comma before it, keeping the comment on the
+  previous element's line. It deleted that comment and moved the removed
+  element's own comment onto the previous element.
+- `EditSet#remove_list_elements` removing every element also takes a
+  trailing comma: `f(a, b,)` became `f(,)`.
 
 ## [0.5.0] - 2026-12-14
 ### Fixed
