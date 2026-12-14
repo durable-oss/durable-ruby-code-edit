@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Release a new version of durable-ruby-code-edit.
+#
+# Usage: bin/release VERSION
+#
+# 1. Checks that the tree is clean, on main, and up to date with origin.
+# 2. Runs `rake check` (RuboCop, tests with coverage, documentation check).
+# 3. Sets VERSION in lib/durable_ruby_code_edit/version.rb.
+# 4. Renames CHANGELOG.md's "## [Unreleased]" section to "## [VERSION] - DATE"
+#    and starts a new empty Unreleased section.
+# 5. Commits, and creates a signed tag vVERSION.
+# 6. Builds the gem and lists its contents.
+# 7. After confirmation: pushes main and the tag, then pushes the gem to
+#    RubyGems.org (which asks for an MFA code).
+#
+# Nothing leaves the machine before step 7. To back out before then:
+#   git tag -d vVERSION && git reset --hard HEAD~1
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+die() { echo "bin/release: $*" >&2; exit 1; }
+
+version="${1:-}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]] ||
+  die "usage: bin/release VERSION (e.g. 0.2.0)"
+
+version_file=lib/durable_ruby_code_edit/version.rb
+gem_file="durable-ruby-code-edit-${version}.gem"
+tag="v${version}"
+
+[[ "$(git rev-parse --abbrev-ref HEAD)" == main ]] || die "not on main"
+[[ -z "$(git status --porcelain)" ]] || die "working tree is not clean"
+git fetch --quiet origin main
+[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || die "main differs from origin/main"
+! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null || die "tag ${tag} already exists"
+grep -q '^## \[Unreleased\]' CHANGELOG.md || die "CHANGELOG.md has no ## [Unreleased] section"
+unreleased="$(awk '/^## \[Unreleased\]/{f=1; next} /^## /{f=0} f && NF' CHANGELOG.md)"
+[[ -n "$unreleased" ]] || die "the Unreleased section of CHANGELOG.md is empty"
+
+bundle exec rake check
+
+sed -i.bak -E "s/VERSION = \"[^\"]+\"/VERSION = \"${version}\"/" "$version_file" && rm "${version_file}.bak"
+grep -q "VERSION = \"${version}\"" "$version_file" || die "could not set VERSION in ${version_file}"
+
+today="$(date +%Y-%m-%d)"
+awk -v heading="## [${version}] - ${today}" '
+  !done && /^## \[Unreleased\]/ { print; print ""; print heading; done = 1; next }
+  { print }
+' CHANGELOG.md > CHANGELOG.md.tmp && mv CHANGELOG.md.tmp CHANGELOG.md
+
+git add "$version_file" CHANGELOG.md
+git commit --quiet -m "Release ${version}"
+git tag -s "$tag" -m "Release ${version}"
+
+gem build --quiet durable-ruby-code-edit.gemspec
+echo
+echo "Built ${gem_file}:"
+gem spec "$gem_file" files | sed 's/^/  /'
+echo
+
+read -r -p "Push main, tag ${tag}, and ${gem_file} to RubyGems.org? Type the version to confirm: " answer
+[[ "$answer" == "$version" ]] || die "not confirmed; the commit and tag are local only (see the header to undo)"
+
+git push origin main "$tag"
+gem push "$gem_file"
+rm -f "$gem_file"
+echo "Released ${version}."

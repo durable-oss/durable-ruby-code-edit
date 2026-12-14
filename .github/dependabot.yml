@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: bundler
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Development tools move together; Prism (the only runtime dependency)
+      # gets its own pull request.
+      development:
+        patterns: ["*"]
+        exclude-patterns: ["prism"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

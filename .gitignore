@@ -1,0 +1,19 @@
+# Devenv
+.devenv*
+devenv.local.nix
+
+# direnv
+.direnv
+
+# pre-commit
+.pre-commit-config.yaml
+
+# Ruby
+/.bundle/
+/pkg/
+/doc/
+/.yardoc/
+/coverage/
+*.gem
+Gemfile.lock
+

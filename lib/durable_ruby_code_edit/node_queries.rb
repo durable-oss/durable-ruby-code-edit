@@ -1,0 +1,112 @@
+# frozen_string_literal: true
+
+module DurableRubyCodeEdit
+  # Questions code that edits Ruby asks about Prism nodes: a call's
+  # arguments, a hash's pairs, a constant's name, a receiver chain.
+  #
+  # Call them on the module (+NodeQueries.arguments(node)+), or include it
+  # to get them as private methods.
+  module NodeQueries
+    module_function
+
+    # @param node [Prism::CallNode]
+    # @return [Array<Prism::Node>] positional and keyword arguments, in source order
+    def arguments(node)
+      node.arguments&.arguments || []
+    end
+
+    # @param node [Prism::CallNode]
+    # @return [Prism::KeywordHashNode, nil] the trailing keyword hash
+    #   (+foo(a, b: 1)+), if any
+    def keyword_hash(node)
+      last = arguments(node).last
+      last if last.is_a?(Prism::KeywordHashNode)
+    end
+
+    # @param node [Prism::CallNode]
+    # @return [Array<Prism::Node>] arguments that are not part of the trailing keyword hash
+    def positional_arguments(node)
+      args = arguments(node)
+      args.last.is_a?(Prism::KeywordHashNode) ? args[0..-2] : args
+    end
+
+    # @param assoc [Prism::Node]
+    # @return [String, nil] the symbol or string key of a hash pair
+    def key_name(assoc)
+      return unless assoc.is_a?(Prism::AssocNode)
+
+      key = assoc.key
+      key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+    end
+
+    # @param hash [Prism::Node]
+    # @return [Array<Prism::AssocNode>] pairs of a keyword hash or hash
+    #   literal; empty for anything else
+    def pairs(hash)
+      return [] unless hash.is_a?(Prism::KeywordHashNode) || hash.is_a?(Prism::HashNode)
+
+      hash.elements.grep(Prism::AssocNode)
+    end
+
+    # @param hash [Prism::Node]
+    # @param name [String]
+    # @return [Prism::AssocNode, nil] the pair whose key is +name+
+    def find_pair(hash, name)
+      pairs(hash).find { |pair| key_name(pair) == name }
+    end
+
+    # @param node [Prism::CallNode]
+    # @return [Prism::KeywordHashNode, Prism::HashNode, nil] the last
+    #   argument when it is an options hash, braced or not
+    def options_hash(node)
+      last = arguments(node).last
+      last if last.is_a?(Prism::KeywordHashNode) || last.is_a?(Prism::HashNode)
+    end
+
+    # @param node [Prism::Node]
+    # @param name [String, Symbol, nil]
+    # @return [Boolean] whether +node+ is a symbol literal (named +name+, when given)
+    def symbol?(node, name = nil)
+      node.is_a?(Prism::SymbolNode) && (name.nil? || node.unescaped == name.to_s)
+    end
+
+    # @param node [Prism::Node]
+    # @return [String, nil] "ActiveRecord::Base" for a constant read or
+    #   path; nil for anything else, or a path with a dynamic part
+    def constant_name(node)
+      case node
+      when Prism::ConstantReadNode then node.name.to_s
+      when Prism::ConstantPathNode then node.full_name.delete_prefix("::")
+      end
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+      nil
+    end
+
+    # Names along a receiver chain, outermost last:
+    # +Rails.application.config.x = 1+ gives ["Rails", "application", "config", "x="].
+    #
+    # @param node [Prism::Node]
+    # @return [Array<String>]
+    def call_chain(node)
+      names = []
+      current = node
+      while current.is_a?(Prism::CallNode)
+        names.unshift(current.name.to_s)
+        current = current.receiver
+      end
+      name = constant_name(current)
+      names.unshift(name) if name
+      names
+    end
+
+    # The bytes from the start of a call's message to the end of its
+    # arguments: what to replace when rewriting +recv.foo(a)+ to +recv.bar(b)+.
+    #
+    # @param node [Prism::CallNode]
+    # @return [Range] a byte range
+    def message_through_arguments(node)
+      last = node.closing_loc || node.arguments&.location || node.message_loc
+      node.message_loc.start_offset...last.end_offset
+    end
+  end
+end

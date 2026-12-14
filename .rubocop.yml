@@ -1,0 +1,35 @@
+AllCops:
+  NewCops: enable
+  TargetRubyVersion: 3.1
+  SuggestExtensions: false
+  Exclude:
+    - "test/fixtures/**/*"
+    - "vendor/**/*"
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+# a and b are the conventional names for the two sequences in a diff.
+Naming/MethodParameterName:
+  AllowedNames: [a, b]
+
+# Tests are long lists of examples; size metrics measure nothing useful there.
+Metrics:
+  Exclude:
+    - "test/**/*"
+
+# Offset arithmetic and the diff's edit script read best as one method each.
+Metrics/AbcSize:
+  Max: 36
+
+Metrics/MethodLength:
+  Max: 23
+
+Metrics/CyclomaticComplexity:
+  Max: 10
+
+Metrics/PerceivedComplexity:
+  Max: 10
