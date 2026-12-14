@@ -54,7 +54,8 @@ module DurableRubyCodeEdit
 
     # Deletes the whole line(s) +target+ sits on, including the trailing newline,
     # when nothing but whitespace or a comment shares those lines. Otherwise
-    # deletes only +target+.
+    # deletes only +target+. A node that opens heredocs takes their bodies too:
+    # they sit on the lines after it, outside its location.
     #
     # @param target [Prism::Node, Prism::Location, Range]
     # @return [void]
@@ -66,11 +67,9 @@ module DurableRubyCodeEdit
       line_end = newline ? newline + 1 : bytes.bytesize
       before = bytes.byteslice(line_start, first - line_start)
       after = bytes.byteslice(last, line_end - last)
-      if before.strip.empty? && (after.strip.empty? || after.strip.start_with?("#"))
-        @edits << Edit.new(line_start, line_end, "")
-      else
-        remove(target)
-      end
+      return remove(target) unless before.strip.empty? && (after.strip.empty? || after.strip.start_with?("#"))
+
+      @edits << Edit.new(line_start, [line_end, heredoc_end(target)].max, "")
     end
 
     # Renames a symbol or string hash key, keeping its style (+key:+,
@@ -157,6 +156,9 @@ module DurableRubyCodeEdit
         remove(siblings[first].location.start_offset...trailing_comma_end(siblings[last].location.end_offset))
       end
     end
+
+    # Where the heredoc bodies +target+ opens end, or 0: only a node opens one.
+    def heredoc_end(target) = (target.is_a?(Prism::Node) && NodeQueries.heredoc_end(target)) || 0
 
     # The offset just past a comma that follows +offset+ with only whitespace
     # between; +offset+ itself when there is none.

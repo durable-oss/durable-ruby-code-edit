@@ -143,6 +143,18 @@ class EditSetTest < Minitest::Test
     assert_equal "; x # c\n", edited("b; x # c\n") { |e| e.remove_lines(0...1) }
   end
 
+  def test_remove_lines_takes_the_heredoc_bodies_a_statement_opens
+    [
+      ["foo(<<~EOS)\n  body\nEOS\nbar\n", "bar\n"],
+      ["x = <<~A + <<~B\n  a\nA\n  b\nB\ny = 1\n", "y = 1\n"],
+      ["s = <<~E.strip\n  hi\nE", ""]
+    ].each do |source, expected|
+      doc = Document.new(source)
+      statement = doc.ast.statements.body.first
+      assert_equal(expected, doc.rewrite { |e| e.remove_lines(statement) })
+    end
+  end
+
   def test_remove_lines_handles_a_last_line_without_newline
     assert_equal "a\n", edited("a\nb") { |e| e.remove_lines(2...3) }
   end

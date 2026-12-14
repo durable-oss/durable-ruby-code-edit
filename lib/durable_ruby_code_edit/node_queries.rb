@@ -100,6 +100,25 @@ module DurableRubyCodeEdit
       names
     end
 
+    # Where the heredoc bodies a node opens end. A heredoc's body sits on the
+    # lines after the node, outside its location, so deleting a statement by
+    # its location alone leaves the body behind as code.
+    #
+    # @param node [Prism::Node]
+    # @return [Integer, nil] the byte offset just past the last heredoc
+    #   terminator in +node+, or nil when it opens no heredoc
+    def heredoc_end(node)
+      ends = []
+      stack = [node]
+      until stack.empty?
+        current = stack.pop
+        heredoc = current.respond_to?(:heredoc?) && current.heredoc? && current.closing_loc
+        ends << current.closing_loc.end_offset if heredoc
+        stack.concat(current.compact_child_nodes)
+      end
+      ends.max
+    end
+
     # The bytes from the start of a call's message to the end of its
     # arguments: what to replace when rewriting +recv.foo(a)+ to +recv.bar(b)+.
     # A block argument (+&blk+) counts as an argument; a literal block does

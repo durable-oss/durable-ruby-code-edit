@@ -213,6 +213,13 @@ class NodeQueriesTest < Minitest::Test
 
   # --- call_chain
 
+  def test_heredoc_end
+    source = "foo(<<~A, <<~B)\n  a\nA\n  b\nB\nbar\n"
+    call = Prism.parse(source).value.statements.body.first
+    assert_equal source.index("bar"), NodeQueries.heredoc_end(call)
+    assert_nil NodeQueries.heredoc_end(Prism.parse("foo(1)\n").value)
+  end
+
   def test_call_chain
     assert_equal %w[Rails application config x=], Q.call_chain(call("Rails.application.config.x = 1\n"))
     assert_equal %w[a b], Q.call_chain(call("a.b\n"))
@@ -306,7 +313,7 @@ class NodeQueriesTest < Minitest::Test
 
   def test_every_query_is_a_module_function
     queries = %i[arguments keyword_hash positional_arguments key_name pairs find_pair options_hash symbol?
-                 constant_name call_chain message_through_arguments]
+                 constant_name call_chain message_through_arguments heredoc_end]
     assert_equal queries.sort, Q.singleton_methods.sort
     assert_equal queries.sort, Q.private_instance_methods(false).sort
   end
