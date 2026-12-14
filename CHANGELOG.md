@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-14
 ### Fixed
 - `Diff.unified` merges hunks whose changes are six lines apart (their
   context meets), and starts an empty side at line 0 (`@@ -0,0 +1,2 @@`
