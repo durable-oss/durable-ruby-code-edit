@@ -145,15 +145,26 @@ module DurableRubyCodeEdit
 
     # Removes siblings[first..last] with a separator: the one after the run,
     # so a comment on the line of the element before it stays, or when the
-    # run ends the list, the one before it.
+    # run ends the list, the one before it. A run that is the whole list also
+    # takes a trailing comma (+f(a, b,)+), which would otherwise be left
+    # alone as +f(,)+.
     def remove_run(siblings, first, last)
       if last < siblings.size - 1
         remove(siblings[first].location.start_offset...siblings[last + 1].location.start_offset)
       elsif first.positive?
         remove(siblings[first - 1].location.end_offset...siblings[last].location.end_offset)
       else
-        remove(siblings[first].location.start_offset...siblings[last].location.end_offset)
+        remove(siblings[first].location.start_offset...trailing_comma_end(siblings[last].location.end_offset))
       end
+    end
+
+    # The offset just past a comma that follows +offset+ with only whitespace
+    # between; +offset+ itself when there is none.
+    def trailing_comma_end(offset)
+      bytes = @source.b
+      comma = offset
+      comma += 1 while comma < bytes.bytesize && bytes.getbyte(comma).chr.match?(/\s/)
+      bytes.getbyte(comma) == ",".ord ? comma + 1 : offset
     end
   end
 end

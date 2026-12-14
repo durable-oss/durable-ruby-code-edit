@@ -371,6 +371,22 @@ class EditSetTest < Minitest::Test
     assert_equal "f()\n", edit_call(source) { |e, call| e.remove_list_elements(args(call), args(call)) }
   end
 
+  def test_remove_list_elements_all_of_them_takes_the_trailing_comma
+    assert_equal "f()\n", edit_call("f(a, b,)\n") { |e, call| e.remove_list_elements(args(call), args(call)) }
+
+    doc = Document.new("[a, b ,]\n")
+    els = doc.ast.statements.body.first.elements
+    assert_equal("[]\n", doc.rewrite { |e| e.remove_list_elements(els, els) })
+
+    doc = Document.new("{ a: 1, b: 2, }\n")
+    els = doc.ast.statements.body.first.elements
+    assert_equal("{  }\n", doc.rewrite { |e| e.remove_list_elements(els, els) })
+
+    doc = Document.new("[\n  a,\n  b,\n]\n")
+    els = doc.ast.statements.body.first.elements
+    assert_equal("[\n  \n]\n", doc.rewrite { |e| e.remove_list_elements(els, els) })
+  end
+
   def test_remove_list_elements_with_none_records_nothing
     doc = Document.new("f(a,b)\n")
     call = doc.ast.statements.body.first
