@@ -77,11 +77,13 @@ module DurableRubyCodeEdit
       end
     end
 
+    # Groups changes into hunks. Two changes share a hunk when no more than
+    # 2 * CONTEXT unchanged lines separate them, so their context would meet.
     def build_hunks(ops)
       changed = ops.each_index.reject { |k| ops[k][0] == :eq }
       groups = []
       changed.each do |k|
-        if groups.last && k - groups.last.last <= CONTEXT * 2
+        if groups.last && k - groups.last.last - 1 <= CONTEXT * 2
           groups.last << k
         else
           groups << [k]
@@ -94,11 +96,13 @@ module DurableRubyCodeEdit
       end
     end
 
+    # A side with no lines in the hunk names the line before it, as
+    # diff -u does: "-0,0" for an empty old file.
     def render_hunk(hunk)
-      old_start = hunk.first[1] + 1
-      new_start = hunk.first[2] + 1
       old_count = hunk.count { |op| op[0] != :add }
       new_count = hunk.count { |op| op[0] != :del }
+      old_start = hunk.first[1] + (old_count.zero? ? 0 : 1)
+      new_start = hunk.first[2] + (new_count.zero? ? 0 : 1)
       out = "@@ -#{old_start},#{old_count} +#{new_start},#{new_count} @@\n"
       hunk.each do |op, _, _, line|
         sign = { eq: " ", del: "-", add: "+" }[op]

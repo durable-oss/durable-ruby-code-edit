@@ -54,8 +54,11 @@ module DurableRubyCodeEdit
     end
 
     # @param number [Integer] 1-based line number
-    # @return [String] the line without its newline
+    # @return [String] the line without its newline; empty past the end
+    #   of the source or for a number below 1
     def line(number)
+      return "" unless number.positive?
+
       (@lines[number - 1] || "").chomp
     end
 

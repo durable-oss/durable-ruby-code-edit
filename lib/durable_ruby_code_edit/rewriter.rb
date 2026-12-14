@@ -6,8 +6,11 @@ module DurableRubyCodeEdit
     module_function
 
     # Applies every edit set that does not overlap one accepted before it,
-    # taking sets in order of their first edit. A set that conflicts is
+    # taking sets in order of their first edit (in the order given, for sets
+    # that start at the same offset). A set that conflicts is
     # skipped whole; callers can reparse and try it again on the result.
+    # Several inserts at one offset land in the order they were recorded,
+    # before any replacement that starts there.
     #
     # @param source [String]
     # @param edit_sets [Array<#edits>] usually {EditSet}s; anything whose
@@ -16,19 +19,33 @@ module DurableRubyCodeEdit
     def apply(source, edit_sets)
       accepted = []
       applied = []
-      edit_sets.sort_by { |set| set.edits.map(&:start_offset).min || 0 }.each do |set|
+      in_order(edit_sets).each do |set|
         edits = set.edits
         next if edits.any? { |e| accepted.any? { |a| a.overlaps?(e) } }
 
         accepted.concat(edits)
         applied << set
       end
+      [splice(source, accepted), applied]
+    end
 
+    # Sets by their first offset; a stable sort, so ties keep the order given.
+    def in_order(edit_sets)
+      edit_sets.each_with_index.sort_by { |set, i| [set.edits.map(&:start_offset).min || 0, i] }.map(&:first)
+    end
+
+    # Applies non-overlapping edits back to front, so earlier offsets stay
+    # valid. At one offset the replacement goes first, then inserts from last
+    # recorded to first, which leaves the inserts in the order they were
+    # recorded.
+    def splice(source, edits)
       buffer = source.b
-      accepted.sort_by { |e| [-e.start_offset, -e.end_offset] }.each do |edit|
+      edits.each_with_index.sort_by { |e, i| [-e.start_offset, -e.end_offset, -i] }.each do |edit, _index|
         buffer[edit.start_offset...edit.end_offset] = edit.text.b
       end
-      [buffer.force_encoding(source.encoding), applied]
+      buffer.force_encoding(source.encoding)
     end
+
+    private_class_method :in_order, :splice
   end
 end

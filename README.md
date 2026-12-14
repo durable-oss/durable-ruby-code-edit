@@ -59,7 +59,9 @@ Prism locations, or byte ranges.
 
 `Rewriter.apply(source, edit_sets)` applies several sets to one source. Each
 set is applied whole or not at all. When two sets overlap, the one that
-starts first wins and the other is skipped. The return value is the new
+starts first wins and the other is skipped; between sets that start at the
+same offset, the one given first wins. Inserts at one offset land in the
+order they were recorded. The return value is the new
 source and the sets that were applied, so a caller can reparse and retry the
 rest:
 

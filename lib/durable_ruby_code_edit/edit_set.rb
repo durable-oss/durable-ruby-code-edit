@@ -90,30 +90,26 @@ module DurableRubyCodeEdit
     # @param siblings [Array<Prism::Node>] the list, in source order
     # @param element [Prism::Node] one of +siblings+
     # @return [void]
+    # @raise [ArgumentError] if +element+ is not in +siblings+
     def remove_list_element(siblings, element)
-      index = siblings.index(element)
-      if index.positive?
-        remove(siblings[index - 1].location.end_offset...element.location.end_offset)
-      elsif siblings.size > 1
-        remove(element.location.start_offset...siblings[1].location.start_offset)
-      else
-        remove(element)
-      end
+      remove_list_elements(siblings, [element])
     end
 
-    # Removes several elements of one comma-separated list. Removing
-    # adjacent elements one at a time would produce overlapping edits, so
-    # this rewrites the list as one edit.
+    # Removes several elements of one comma-separated list, with their
+    # separators. Each run of adjacent elements goes in one edit, so the
+    # edits do not overlap; the rest of the list keeps its formatting and
+    # comments. Order and duplicates in +elements+ do not matter, and an
+    # empty +elements+ records nothing.
     #
     # @param siblings [Array<Prism::Node>] the list, in source order
     # @param elements [Array<Prism::Node>] elements of +siblings+ to remove
     # @return [void]
+    # @raise [ArgumentError] if an element is not in +siblings+
     def remove_list_elements(siblings, elements)
-      return remove_list_element(siblings, elements.first) if elements.size == 1
-
-      kept = siblings - elements
-      span = siblings.first.location.start_offset...siblings.last.location.end_offset
-      replace(span, kept.map(&:slice).join(", "))
+      indexes = elements.map do |element|
+        siblings.index(element) or raise ArgumentError, "#{element.inspect} is not in the list"
+      end
+      runs(indexes.uniq.sort).each { |first, last| remove_run(siblings, first, last) }
     end
 
     # @return [Boolean] whether no edits were recorded
@@ -127,8 +123,36 @@ module DurableRubyCodeEdit
       case target
       when Prism::Node then [target.location.start_offset, target.location.end_offset]
       when Prism::Location then [target.start_offset, target.end_offset]
-      when Range then [target.begin, target.exclude_end? ? target.end : target.end + 1]
+      when Range then range_offsets(target)
       else raise ArgumentError, "cannot edit #{target.class}"
+      end
+    end
+
+    def range_offsets(range)
+      first = range.begin
+      last = range.end
+      unless first.is_a?(Integer) && last.is_a?(Integer)
+        raise ArgumentError, "cannot edit #{range.inspect}: it needs integer ends"
+      end
+
+      [first, range.exclude_end? ? last : last + 1]
+    end
+
+    # Sorted indexes grouped into runs of consecutive ones, as [first, last] pairs.
+    def runs(indexes)
+      indexes.slice_when { |a, b| b != a + 1 }.map { |run| [run.first, run.last] }
+    end
+
+    # Removes siblings[first..last] with a separator: the one after the run,
+    # so a comment on the line of the element before it stays, or when the
+    # run ends the list, the one before it.
+    def remove_run(siblings, first, last)
+      if last < siblings.size - 1
+        remove(siblings[first].location.start_offset...siblings[last + 1].location.start_offset)
+      elsif first.positive?
+        remove(siblings[first - 1].location.end_offset...siblings[last].location.end_offset)
+      else
+        remove(siblings[first].location.start_offset...siblings[last].location.end_offset)
       end
     end
   end

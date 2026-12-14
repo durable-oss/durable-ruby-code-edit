@@ -49,9 +49,10 @@ module DurableRubyCodeEdit
     end
 
     # @param hash [Prism::Node]
-    # @param name [String]
+    # @param name [String, Symbol]
     # @return [Prism::AssocNode, nil] the pair whose key is +name+
     def find_pair(hash, name)
+      name = name.to_s
       pairs(hash).find { |pair| key_name(pair) == name }
     end
 
@@ -101,12 +102,17 @@ module DurableRubyCodeEdit
 
     # The bytes from the start of a call's message to the end of its
     # arguments: what to replace when rewriting +recv.foo(a)+ to +recv.bar(b)+.
+    # A block argument (+&blk+) counts as an argument; a literal block does
+    # not. For +recv.(a)+, which has no message, the range starts at the
+    # opening parenthesis.
     #
     # @param node [Prism::CallNode]
     # @return [Range] a byte range
     def message_through_arguments(node)
-      last = node.closing_loc || node.arguments&.location || node.message_loc
-      node.message_loc.start_offset...last.end_offset
+      first = node.message_loc || node.opening_loc
+      block_argument = node.block if node.block.is_a?(Prism::BlockArgumentNode)
+      ends = [first, node.closing_loc, node.arguments&.location, block_argument&.location].compact.map(&:end_offset)
+      first.start_offset...ends.max
     end
   end
 end
