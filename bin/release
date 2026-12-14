@@ -8,7 +8,7 @@
 # 3. Sets VERSION in lib/durable_ruby_code_edit/version.rb.
 # 4. Renames CHANGELOG.md's "## [Unreleased]" section to "## [VERSION] - DATE"
 #    and starts a new empty Unreleased section.
-# 5. Commits, and creates a signed tag vVERSION.
+# 5. Commits, and creates an annotated tag vVERSION.
 # 6. Builds the gem and lists its contents.
 # 7. After confirmation: pushes main and the tag, then pushes the gem to
 #    RubyGems.org (which asks for an MFA code).
@@ -51,7 +51,7 @@ awk -v heading="## [${version}] - ${today}" '
 
 git add "$version_file" CHANGELOG.md
 git commit --quiet -m "Release ${version}"
-git tag -s "$tag" -m "Release ${version}"
+git tag -a "$tag" -m "Release ${version}"
 
 gem build --quiet durable-ruby-code-edit.gemspec
 echo
