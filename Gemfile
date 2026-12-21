@@ -9,8 +9,8 @@ prism_version = ENV.fetch("PRISM_VERSION", "")
 gem "prism", prism_version unless prism_version.empty?
 
 gem "bundler-audit", "~> 0.9", require: false
-gem "minitest", "~> 5"
+gem "minitest", "~> 6"
 gem "rake", "~> 13"
 gem "rubocop", "~> 1.87", require: false
-gem "simplecov", "~> 0.22", require: false
+gem "simplecov", "~> 1.3", require: false
 gem "yard", "~> 0.9", require: false
