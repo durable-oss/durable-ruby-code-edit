@@ -48,6 +48,8 @@ jobs:
             prism: "1.4.0"
     env:
       PRISM_VERSION: ${{ matrix.prism }}
+      # Prism 1.0.0 builds with -Werror and trips this warning on newer GCCs.
+      CFLAGS: ${{ matrix.prism == '1.0.0' && '-Wno-error=dangling-pointer' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
