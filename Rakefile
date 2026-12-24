@@ -2,7 +2,6 @@
 
 require "bundler/gem_tasks"
 require "minitest/test_task"
-require "rubocop/rake_task"
 
 Minitest::TestTask.create do |t|
   t.libs << "test"
@@ -11,7 +10,11 @@ Minitest::TestTask.create do |t|
   t.warning = false
 end
 
-RuboCop::RakeTask.new
+# The Gemfile leaves RuboCop out when PRISM_VERSION pins Prism.
+if ENV.fetch("PRISM_VERSION", "").empty?
+  require "rubocop/rake_task"
+  RuboCop::RakeTask.new
+end
 
 desc "Check Gemfile.lock against the Ruby Advisory Database (fetches the latest advisories)"
 task :audit do
